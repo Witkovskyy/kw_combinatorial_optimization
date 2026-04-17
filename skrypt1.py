@@ -1,3 +1,4 @@
+import time
 import numpy as np
 import random
 import math
@@ -102,20 +103,25 @@ def load_data_from_file(filename):
 if __name__ == "__main__":
     # Zakładamy, że dane są w pliku 'instancja.txt'
     # Zapisz swoje dane do tego pliku przed uruchomieniem
-    file_name = "sample2.txt" 
+    file_name = "sample3.txt" 
     
     try:
         matrix = load_data_from_file(file_name)
         print(f"Wczytano {len(matrix)} miast.")
         
         # Konfiguracja ACO
-        aco = ACO_TSP(matrix, n_ants=1000, n_iterations=200, alpha=1.0, beta=3.0, rho=0.2, Q=100)
-        
+        aco = ACO_TSP(matrix, n_ants=50, n_iterations=200, alpha=1.0, beta=3.0, rho=0.2, Q=100)
+        start_time = time.perf_counter()
         best_val, best_path = aco.run()
+        # STOP STOPERA
+        end_time = time.perf_counter()
+    
+        execution_time = end_time - start_time
+        print(f"\nCzas wykonania ACO: {execution_time:.4f} sekund")
         
         print("\n--- WYNIK KOŃCOWY ---")
         print(f"Najkrótsza trasa: {best_val:.2f}")
-        print(f"Kolejność odwiedzin (ID miast): {[p+1 for p in best_path]}") # +1 żeby wrócić do ID z pliku
+        print(f"Kolejność odwiedzin (ID miast): {[int(p+1) for p in best_path]}") # +1 żeby wrócić do ID z pliku
         
     except FileNotFoundError:
         print(f"Błąd: Nie znaleziono pliku {file_name}")

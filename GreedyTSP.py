@@ -72,7 +72,7 @@ def load_data(filename):
 
 if __name__ == "__main__":
     # Upewnij się, że ta nazwa jest identyczna z nazwą Twojego pliku!
-    PLIK = "instancja.txt" 
+    PLIK = "sample3.txt" 
     
     lista_miast = load_data(PLIK)
     
