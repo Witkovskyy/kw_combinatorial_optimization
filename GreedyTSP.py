@@ -10,83 +10,72 @@ def greedy_tsp(cities):
     n = len(cities)
     if n == 0: return None
     
-    found_tours = []
-    for start_node in cities:
-        u = start_node
-        partial_path = [u]
-        total_cost = 0.0
+    start_node = cities[0]
+    
+    u = start_node
+    partial_path = [u]
+    total_cost = 0.0
+    
+    while True:
+        connected_cities = [v for v in cities if v not in partial_path]
         
-        while True:
-            connected_cities = [v for v in cities if v not in partial_path]
-            if not connected_cities:
-                if len(partial_path) == n:
-                    return_cost = calculate_distance(u, start_node)
-                    found_tours.append((partial_path, total_cost + return_cost))
-                break
-            else:
-                v = min(connected_cities, key=lambda city: calculate_distance(u, city))
-                total_cost += calculate_distance(u, v)
-                partial_path.append(v)
-                u = v
+        if not connected_cities:
+            if len(partial_path) == n:
+                return_cost = calculate_distance(u, start_node)
+                return partial_path, total_cost + return_cost
+            break
+        else:
+            v = min(connected_cities, key=lambda city: calculate_distance(u, city))
+            total_cost += calculate_distance(u, v)
+            partial_path.append(v)
+            u = v
 
-    if found_tours:
-        return min(found_tours, key=lambda x: x[1])
     return None
 
 def load_data(filename):
     cities = []
     if not os.path.exists(filename):
-        print(f"--- BŁĄD: Plik '{filename}' nie istnieje w tym folderze! ---")
+        print(f"--- BŁĄD: Plik '{filename}' nie istnieje! ---")
         return []
 
-    print(f"--- Próba otwarcia pliku: {filename} ---")
     try:
         with open(filename, 'r') as f:
             lines = f.readlines()
-            print(f"Znaleziono {len(lines)} linii w pliku.")
-            
             for i, line in enumerate(lines):
                 line = line.strip()
                 if not line: continue
                 
-                # Próba rozdzielenia danych (obsługa przecinka, tabulatora i spacji)
-                if ',' in line:
-                    parts = line.split(',')
-                else:
-                    parts = line.split() # Dzieli po dowolnym białym znaku (spacje/taby)
+                parts = line.replace(',', ' ').split()
                 
                 if len(parts) >= 3:
                     try:
                         city_id = int(parts[0])
-                        x = int(parts[1])
-                        y = int(parts[2])
+                        x = float(parts[1])
+                        y = float(parts[2])
                         cities.append((city_id, x, y))
                     except ValueError:
-                        print(f"Linia {i+1}: Błąd formatu (nie są to liczby całkowite): {line}")
+                        continue
         
         print(f"Pomyślnie wczytano {len(cities)} miast.")
         return cities
     except Exception as e:
-        print(f"Wystąpił nieoczekiwany błąd: {e}")
+        print(f"Błąd: {e}")
         return []
 
 if __name__ == "__main__":
-    # Upewnij się, że ta nazwa jest identyczna z nazwą Twojego pliku!
-    PLIK = "sample3.txt" 
+    PLIK = "berlin51.txt" 
     
     lista_miast = load_data(PLIK)
     
     if lista_miast:
-        print("Obliczam trasę... (może to chwilę potrwać dla dużej liczby miast)")
+        print(f"Obliczam trasę zachłanną startując od miasta ID: {lista_miast[0][0]}...")
         wynik = greedy_tsp(lista_miast)
         
         if wynik:
             trasa, koszt = wynik
             ids = [str(c[0]) for c in trasa]
             print("\n--- WYNIK ---")
-            print(f"Najlepsza trasa: {' -> '.join(ids)} -> {ids[0]}")
+            print(f"Trasa: {' -> '.join(ids)} -> {ids[0]}")
             print(f"Całkowity koszt: {koszt:.2f}")
-        else:
-            print("NIL")
     else:
-        print("Program zakończony: brak danych do przetworzenia.")
+        print("Brak danych.")

@@ -1,12 +1,8 @@
 import numpy as np
 import math
 import time
-from numba import njit # njit to skrót od @jit(nopython=True)
+from numba import njit # @jit(nopython=True)
 
-# =====================================================================
-# SEKCJA NUMBY: Te funkcje są kompilowane do kodu maszynowego.
-# Nie ma tu 'self', plików, ani zaawansowanych obiektów Pythona.
-# =====================================================================
 
 @njit
 def construct_tour_numba(n_cities, pheromone, eta, alpha):
@@ -19,11 +15,9 @@ def construct_tour_numba(n_cities, pheromone, eta, alpha):
     
     curr = start
     for step in range(1, n_cities):
-        # tau = feromon^alpha
         tau = np.power(pheromone[curr], alpha)
         numerator = tau * eta[curr]
         
-        # Ręczne maskowanie (Numba woli proste pętle od zaawansowanych maskowań wektorowych)
         for i in range(n_cities):
             if not unvisited[i]:
                 numerator[i] = 0.0
@@ -31,7 +25,6 @@ def construct_tour_numba(n_cities, pheromone, eta, alpha):
         sum_num = np.sum(numerator)
         
         if sum_num == 0:
-            # Fallback (wszystko wyparowało) - równe prawdopodobieństwo dla nieodwiedzonych
             probs = np.zeros(n_cities)
             count = np.sum(unvisited)
             for i in range(n_cities):
@@ -40,7 +33,6 @@ def construct_tour_numba(n_cities, pheromone, eta, alpha):
         else:
             probs = numerator / sum_num
             
-        # Numba-friendly losowanie z prawdopodobieństwem (Ruletka)
         r = np.random.random()
         cum_sum = 0.0
         next_city = -1
@@ -51,7 +43,6 @@ def construct_tour_numba(n_cities, pheromone, eta, alpha):
                     next_city = i
                     break
                     
-        # Zabezpieczenie przed błędami precyzji float
         if next_city == -1: 
             next_city = np.argmax(probs)
             
@@ -65,7 +56,6 @@ def construct_tour_numba(n_cities, pheromone, eta, alpha):
 def calculate_dist_numba(tour, dist_matrix):
     d = 0.0
     n = len(tour)
-    # Prosta pętla w Numbie jest szybsza niż np.roll!
     for i in range(n):
         d += dist_matrix[tour[i], tour[(i+1) % n]]
     return d
@@ -104,15 +94,10 @@ def run_aco_numba(n_iterations, n_ants, n_cities, pheromone, eta, alpha, rho, Q,
                 c2 = tour[(step + 1) % n_cities]
                 pheromone[c1, c2] += deposit
                 
-        # Numba wspiera proste printy!
         if (i + 1) % 10 == 0:
             print("Iteracja", i+1, ": Najlepszy wynik =", best_dist)
             
     return best_dist, best_tour
-
-# =====================================================================
-# SEKCJA CZYSTEGO PYTHONA: Klasa i I/O
-# =====================================================================
 
 class ACO_TSP:
     def __init__(self, dist_matrix, n_ants=50, n_iterations=100, alpha=1.0, beta=2.0, rho=0.1, Q=100):
@@ -127,7 +112,6 @@ class ACO_TSP:
         
         self.pheromone = np.ones((self.n_cities, self.n_cities)) / self.n_cities
         
-        # Przygotowanie macierzy eta w czystym Pythonie
         self.eta = np.zeros((self.n_cities, self.n_cities))
         for i in range(self.n_cities):
             for j in range(self.n_cities):
@@ -135,8 +119,7 @@ class ACO_TSP:
                     self.eta[i, j] = (1.0 / self.dist_matrix[i, j]) ** self.beta
 
     def run(self):
-        # Klasa jest tylko "wtyczką", która wywołuje skompilowaną funkcję
-        # i przekazuje jej zrzucone dane.
+        # Przekazujemy dane do funkcji numba, ponieważ Numba nie może korzystać z atrybutów klasy bezpośrednio.
         best_dist, best_tour = run_aco_numba(
             self.n_iterations, 
             self.n_ants, 
@@ -171,17 +154,15 @@ def load_data_from_file(filename):
     return dist_matrix
 
 if __name__ == "__main__":
-    file_name = "sample3.txt" 
+    file_name = "tsp1000.txt" 
     
     try:
         matrix = load_data_from_file(file_name)
         print(f"Wczytano {len(matrix)} miast.")
         
-        # Konfiguracja (rozsądne parametry)
-        aco = ACO_TSP(matrix, n_ants=50, n_iterations=100, alpha=1, beta=3.0, rho=0.3, Q=100)
+        # Konfiguracja 
+        aco = ACO_TSP(matrix, n_ants=800, n_iterations=100, alpha=1, beta=3.0, rho=0.2, Q=100)
         
-        # Ważne: Pierwsze uruchomienie Numby zajmuje ułamek sekundy na kompilację.
-        # Dlatego często "rozgrzewa" się ją na małych danych, ale tu mierzymy całość.
         start_time = time.perf_counter()
         best_val, best_path = aco.run()
         end_time = time.perf_counter()
@@ -192,6 +173,7 @@ if __name__ == "__main__":
         print("\n--- WYNIK KOŃCOWY ---")
         print(f"Najkrótsza trasa: {best_val:.2f}")
         print(f"Kolejność odwiedzin: {[int(p+1) for p in best_path]}")
+        
         
     except FileNotFoundError:
         print(f"Błąd: Nie znaleziono pliku {file_name}")
