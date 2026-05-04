@@ -72,7 +72,7 @@ def load_data(filename):
         return None, None
 
 if __name__ == "__main__":
-    PLIK = "inst100.txt" 
+    PLIK = "tsp1000.txt" 
     
     ids, coords = load_data(PLIK)
     

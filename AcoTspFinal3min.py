@@ -180,7 +180,7 @@ def load_data_from_file(filename):
     for i in range(n):
         for j in range(n):
             if i != j:
-                d = math.sqrt((coords[i][0] - coords[j][0])**2 + (coords[i][1] - coords[j][1])**2)
+                d = round(math.sqrt((coords[i][0] - coords[j][0])**2 + (coords[i][1] - coords[j][1])**2))
                 dist_matrix[i][j] = d
             else:
                 dist_matrix[i][j] = 1e-9 
@@ -193,7 +193,7 @@ if __name__ == "__main__":
         matrix = load_data_from_file(file_name)
         print(f"Wczytano {len(matrix)} miast.")
         
-        aco = ACO_TSP(matrix, n_ants=50, n_iterations=999999, alpha=1.0, beta=5.0, rho=0.2, Q=3000, time_limit=180.0)
+        aco = ACO_TSP(matrix, n_ants=127, n_iterations=999999, alpha=1.0, beta=5.0, rho=0.05, Q=5500, time_limit=480.0)
         
         start_time = time.perf_counter()
         best_val, best_path = aco.run()
