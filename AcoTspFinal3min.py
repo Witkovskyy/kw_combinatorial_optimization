@@ -193,7 +193,7 @@ if __name__ == "__main__":
         matrix = load_data_from_file(file_name)
         print(f"Wczytano {len(matrix)} miast.")
         
-        aco = ACO_TSP(matrix, n_ants=127, n_iterations=999999, alpha=1.0, beta=5.0, rho=0.05, Q=5500, time_limit=480.0)
+        aco = ACO_TSP(matrix, n_ants=95, n_iterations=99999, alpha=1.0, beta=2.7, rho=0.09, Q=2500, time_limit=580.0)
         
         start_time = time.perf_counter()
         best_val, best_path = aco.run()
