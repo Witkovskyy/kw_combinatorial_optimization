@@ -23,11 +23,16 @@ def two_opt_numba(tour, dist_matrix):
         for i in range(1, n - 2):
             for j in range(i + 1, n - 1):
                 old_dist = dist_matrix[tour[i-1], tour[i]] + dist_matrix[tour[j], tour[j+1]]
-                new_dist = dist_matrix[tour[i-1], tour[j]] + dist_matrix[tour[i], tour[j+1]]
+                new_edge_1 = dist_matrix[tour[i-1], tour[j]]
                 
-                if new_dist < old_dist:
+                # 2-opt cutoff
+                if new_edge_1 >= old_dist:
+                    continue 
+                    
+                new_edge_2 = dist_matrix[tour[i], tour[j+1]]
+                if new_edge_1 + new_edge_2 < old_dist:
                     tour[i:j+1] = tour[i:j+1][::-1]
-                    best_dist = best_dist - old_dist + new_dist
+                    best_dist = best_dist - old_dist + (new_edge_1 + new_edge_2)
                     improved = True
         if not improved:
             break
@@ -95,15 +100,27 @@ def run_aco_numba(n_iterations, n_ants, n_cities, pheromone, eta, alpha, rho, Q,
         
         for ant in range(n_ants):
             tour = construct_tour_numba(n_cities, pheromone, eta, alpha)
-            dist = two_opt_numba(tour, dist_matrix)
+            dist = calculate_dist_numba(tour, dist_matrix) 
             
             all_tours[ant] = tour
             all_distances[ant] = dist
             
-            if dist < best_dist:
-                best_dist = dist
-                best_tour = tour.copy()
+        best_indices = np.argsort(all_distances)
         
+        n_elite = min(10, n_ants) 
+        
+        for idx in range(n_elite):
+            ant_id = best_indices[idx]
+            tour = all_tours[ant_id]
+            
+            optimized_dist = two_opt_numba(tour, dist_matrix)
+            
+            all_distances[ant_id] = optimized_dist
+            
+            if optimized_dist < best_dist:
+                best_dist = optimized_dist
+                best_tour = tour.copy()
+
         pheromone = pheromone * (1.0 - rho)
         
         for ant in range(n_ants):
@@ -116,10 +133,11 @@ def run_aco_numba(n_iterations, n_ants, n_cities, pheromone, eta, alpha, rho, Q,
                 c2 = tour[(step + 1) % n_cities]
                 pheromone[c1, c2] += deposit
                 
+        pheromone = np.clip(pheromone, 0.0001, 20.0)
+                
         if (i + 1) % 10 == 0:
             print("Iteracja", i+1, ": Najlepszy wynik =", best_dist)
             
-            # Bezpieczne pobranie aktualnego czasu
             with objmode(current_time='float64'):
                 current_time = time.time()
                 
@@ -187,13 +205,13 @@ def load_data_from_file(filename):
     return dist_matrix
 
 if __name__ == "__main__":
-    file_name = "bier127.txt"
+    file_name = "tsp250.txt"
     
     try:
         matrix = load_data_from_file(file_name)
         print(f"Wczytano {len(matrix)} miast.")
         
-        aco = ACO_TSP(matrix, n_ants=95, n_iterations=99999, alpha=1.0, beta=2.7, rho=0.09, Q=2500, time_limit=580.0)
+        aco = ACO_TSP(matrix, n_ants=50, n_iterations=999999, alpha=1.0, beta=5.0, rho=0.05, Q=1000, time_limit=180.0)
         
         start_time = time.perf_counter()
         best_val, best_path = aco.run()
