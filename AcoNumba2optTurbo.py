@@ -1,7 +1,9 @@
+# ACO Turbo
+
 import numpy as np
 import math
 import time
-from numba import njit, objmode
+from numba import njit, objmode, prange
 
 
 @njit
@@ -39,7 +41,7 @@ def two_opt_numba(tour, dist_matrix):
     return best_dist
 
 @njit
-def construct_tour_numba(n_cities, pheromone, eta, alpha):
+def construct_tour_numba(n_cities, pheromone, eta, alpha, candidate_matrix):
     tour = np.zeros(n_cities, dtype=np.int32)
     start = np.random.randint(0, n_cities)
     tour[0] = start
@@ -47,47 +49,77 @@ def construct_tour_numba(n_cities, pheromone, eta, alpha):
     unvisited = np.ones(n_cities, dtype=np.bool_)
     unvisited[start] = False
     
+    k_candidates = candidate_matrix.shape[1]
     curr = start
+    
     for step in range(1, n_cities):
-        tau = np.power(pheromone[curr], alpha)
-        numerator = tau * eta[curr]
+        valid_candidates = np.zeros(k_candidates, dtype=np.int32)
+        n_valid = 0
         
-        for i in range(n_cities):
-            if not unvisited[i]:
-                numerator[i] = 0.0
+        for idx in range(k_candidates):
+            candidate = candidate_matrix[curr, idx]
+            if unvisited[candidate]:
+                valid_candidates[n_valid] = candidate
+                n_valid += 1
                 
-        sum_num = np.sum(numerator)
+        next_city = -1
         
-        if sum_num == 0:
-            probs = np.zeros(n_cities)
-            count = np.sum(unvisited)
+        if n_valid > 0:
+            numerator = np.zeros(n_valid)
+            for i in range(n_valid):
+                c = valid_candidates[i]
+                tau = np.power(pheromone[curr, c], alpha)
+                numerator[i] = tau * eta[curr, c]
+                
+            sum_num = np.sum(numerator)
+            if sum_num == 0:
+                next_city = valid_candidates[np.random.randint(0, n_valid)]
+            else:
+                probs = numerator / sum_num
+                r = np.random.random()
+                cum_sum = 0.0
+                for i in range(n_valid):
+                    cum_sum += probs[i]
+                    if r <= cum_sum:
+                        next_city = valid_candidates[i]
+                        break
+                if next_city == -1:
+                    next_city = valid_candidates[np.argmax(probs)]
+                    
+        else:
+            numerator = np.zeros(n_cities)
             for i in range(n_cities):
                 if unvisited[i]:
-                    probs[i] = 1.0 / count
-        else:
-            probs = numerator / sum_num
+                    tau = np.power(pheromone[curr, i], alpha)
+                    numerator[i] = tau * eta[curr, i]
             
-        r = np.random.random()
-        cum_sum = 0.0
-        next_city = -1
-        for i in range(n_cities):
-            if unvisited[i]:
-                cum_sum += probs[i]
-                if r <= cum_sum:
-                    next_city = i
-                    break
+            sum_num = np.sum(numerator)
+            if sum_num == 0:
+                for i in range(n_cities):
+                    if unvisited[i]:
+                        next_city = i
+                        break
+            else:
+                probs = numerator / sum_num
+                r = np.random.random()
+                cum_sum = 0.0
+                for i in range(n_cities):
+                    if unvisited[i]:
+                        cum_sum += probs[i]
+                        if r <= cum_sum:
+                            next_city = i
+                            break
+                if next_city == -1:
+                    next_city = np.argmax(probs)
                     
-        if next_city == -1: 
-            next_city = np.argmax(probs)
-            
         tour[step] = next_city
         unvisited[next_city] = False
         curr = next_city
         
     return tour
 
-@njit
-def run_aco_numba(n_iterations, n_ants, n_cities, pheromone, eta, alpha, rho, Q, dist_matrix, time_limit):
+@njit(parallel=True)
+def run_aco_numba(n_iterations, n_ants, n_cities, pheromone, eta, alpha, rho, Q, dist_matrix, time_limit, candidate_matrix):
     best_tour = np.zeros(n_cities, dtype=np.int32)
     best_dist = np.inf
     
@@ -98,23 +130,20 @@ def run_aco_numba(n_iterations, n_ants, n_cities, pheromone, eta, alpha, rho, Q,
         all_tours = np.zeros((n_ants, n_cities), dtype=np.int32)
         all_distances = np.zeros(n_ants)
         
-        for ant in range(n_ants):
-            tour = construct_tour_numba(n_cities, pheromone, eta, alpha)
-            dist = calculate_dist_numba(tour, dist_matrix) 
-            
+        for ant in prange(n_ants):
+            tour = construct_tour_numba(n_cities, pheromone, eta, alpha, candidate_matrix)
+            dist = calculate_dist_numba(tour, dist_matrix)
             all_tours[ant] = tour
             all_distances[ant] = dist
             
         best_indices = np.argsort(all_distances)
-        
-        n_elite = min(10, n_ants) 
+        n_elite = min(3, n_ants) 
         
         for idx in range(n_elite):
             ant_id = best_indices[idx]
             tour = all_tours[ant_id]
             
             optimized_dist = two_opt_numba(tour, dist_matrix)
-            
             all_distances[ant_id] = optimized_dist
             
             if optimized_dist < best_dist:
@@ -122,12 +151,10 @@ def run_aco_numba(n_iterations, n_ants, n_cities, pheromone, eta, alpha, rho, Q,
                 best_tour = tour.copy()
 
         pheromone = pheromone * (1.0 - rho)
-        
         for ant in range(n_ants):
             tour = all_tours[ant]
             dist = all_distances[ant]
             deposit = Q / dist
-            
             for step in range(n_cities):
                 c1 = tour[step]
                 c2 = tour[(step + 1) % n_cities]
@@ -161,6 +188,16 @@ class ACO_TSP:
         
         self.pheromone = np.ones((self.n_cities, self.n_cities)) / self.n_cities
         
+        self.k_neighbors = 40  
+        if self.n_cities <= self.k_neighbors:
+            self.k_neighbors = self.n_cities - 1
+            
+        self.candidate_matrix = np.zeros((self.n_cities, self.k_neighbors), dtype=np.int32)
+        
+        for i in range(self.n_cities):
+            sorted_indices = np.argsort(self.dist_matrix[i])
+            self.candidate_matrix[i] = sorted_indices[1:self.k_neighbors + 1]
+
         self.eta = np.zeros((self.n_cities, self.n_cities))
         for i in range(self.n_cities):
             for j in range(self.n_cities):
@@ -178,7 +215,8 @@ class ACO_TSP:
             self.rho, 
             self.Q, 
             self.dist_matrix,
-            self.time_limit # Time limit
+            self.time_limit,
+            self.candidate_matrix
         )
         return best_dist, best_tour
 
@@ -211,7 +249,7 @@ if __name__ == "__main__":
         matrix = load_data_from_file(file_name)
         print(f"Wczytano {len(matrix)} miast.")
         
-        aco = ACO_TSP(matrix, n_ants=50, n_iterations=999999, alpha=1.0, beta=5.0, rho=0.05, Q=1000, time_limit=180.0)
+        aco = ACO_TSP(matrix, n_ants=50, n_iterations=99999, alpha=1.0, beta=3.0, rho=0.09, Q=1000, time_limit=180.0)
         
         start_time = time.perf_counter()
         best_val, best_path = aco.run()
